@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Carb Cost</title>
+<meta name="claude:search" content="A food price calculator that works out dollars per 100 grams of carbohydrate for packaged foods like candy. Scan a barcode or search by name, enter a price, and compare against a saved gold standard on a ranked leaderboard. Clean light and dark design with a candy-pink accent. Similar to a unit price or price per gram tracker for cyclists fueling cheaply.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF2F5;--card:#fff;--ink:#11213B;--mute:#5B6B80;--line:#D5DDE5;--acc:#D6246E;--onacc:#fff;--good:#13795B;--bad:#B3361F}
+@media(prefers-color-scheme:dark){:root{--bg:#0E1622;--card:#17222F;--ink:#EAF0F6;--mute:#93A3B5;--line:#2A3A4C;--acc:#FF5C9A;--onacc:#2A0A18;--good:#3DD6A0;--bad:#FF8A70}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 16px 48px}
+h1,h2,.big,.pr{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700}
+h1{font-size:42px;margin:0;line-height:1;letter-spacing:-.01em}
+h2{font-size:23px;margin:0 0 10px}
+header p{color:var(--mute);margin:6px 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+button{font:inherit;font-weight:600;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:11px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.primary{background:var(--acc);color:var(--onacc);border-color:var(--acc);width:100%;font-size:17px;padding:14px}
+input{font:inherit;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+label{display:block;font-size:14px;color:var(--mute);font-weight:500}
+label input{margin-top:4px;color:var(--ink);font-size:16px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.g1{margin-bottom:10px}
+#sf{display:flex;gap:8px;margin-top:12px}
+#sf button{white-space:nowrap}
+#results{display:grid;gap:6px;margin-top:10px}
+#results button{text-align:left;font-weight:500}
+#status{margin:10px 0 0;color:var(--mute);font-size:15px;min-height:1.2em}
+.hint,.sub{color:var(--mute);margin:6px 0 0;font-size:15px}
+#out{border-top:1px solid var(--line);margin-top:6px;padding-top:12px}
+.big{font-size:56px;line-height:1;color:var(--acc)}
+.big small{font-size:20px;color:var(--mute);margin-left:6px;font-weight:600}
+.cmp{font-weight:600;margin:10px 0 0}.cmp.good{color:var(--good)}.cmp.bad{color:var(--bad)}
+#saveBtn{margin-top:14px;width:100%}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:28px 1fr auto auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+li:first-child{border-top:0}
+li.old .info,li.old .pr{opacity:.55}
+li.gold{background:linear-gradient(90deg,transparent,transparent)}
+.rk{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:22px;color:var(--mute);text-align:center}
+.info b{display:block;overflow-wrap:anywhere}
+.info span{display:block;font-size:14px;color:var(--mute)}
+.pr{font-size:26px;text-align:right;white-space:nowrap}.pr small{font-size:13px;color:var(--mute);font-weight:600}
+.acts{display:flex;flex-direction:column;gap:4px}
+.acts button{padding:4px 9px;font-size:16px;line-height:1.2}
+.acts button[aria-pressed=true]{color:var(--acc);border-color:var(--acc)}
+#scanner{position:fixed;inset:0;background:#000;z-index:10;display:flex;flex-direction:column}
+#scanner[hidden]{display:none}
+#scanner video{flex:1;width:100%;min-height:0;object-fit:cover}
+#scanner p{color:#fff;text-align:center;margin:12px}
+#scanner button{margin:0 16px max(16px,env(safe-area-inset-bottom));background:#fff;color:#000}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Carb cost</h1>
+<p>Dollars per 100 g of carbohydrate, for fueling cheaply.</p>
+</header>
+
+<section class="card">
+<h2>Find a product</h2>
+<button class="primary" id="scanBtn" type="button">Scan barcode</button>
+<form id="sf"><input id="q" type="search" placeholder="Search by name or type a barcode" aria-label="Search by name or barcode"><button>Search</button></form>
+<div id="results"></div>
+<p id="status" role="status"></p>
+</section>
+
+<section class="card" id="entry">
+<h2>Package</h2>
+<div class="g1"><label>Name<input id="name" autocomplete="off"></label></div>
+<div class="g2">
+<label>Package weight (g)<input id="wt" type="number" inputmode="decimal" min="0" step="any"></label>
+<label>Carbs per 100 g<input id="c100" type="number" inputmode="decimal" min="0" step="any"></label>
+</div>
+<div class="g2">
+<label>Total carbs (g)<input id="tot" type="number" inputmode="decimal" min="0" step="any"></label>
+<label>Price ($)<input id="price" type="number" inputmode="decimal" min="0" step="0.01"></label>
+</div>
+<div class="g2">
+<label>Store<input id="store" placeholder="Amazon, Costco…"></label>
+<label>Date<input id="date" type="date"></label>
+</div>
+<div id="out"></div>
+<button class="primary" id="saveBtn" type="button" disabled>Save to leaderboard</button>
+</section>
+
+<section class="card">
+<h2>Leaderboard</h2>
+<ul id="board"></ul>
+</section>
+</main>
+
+<div id="scanner" hidden>
+<video id="vid" playsinline muted></video>
+<p>Point the camera at the barcode</p>
+<button id="cancelScan" type="button">Cancel</button>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const KEY='carbcost.v1';
+let S={entries:[],gold:null},barcode='',hits=[];
+try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&Array.isArray(r.entries))S=r}catch(e){}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){status('Could not save in this browser.')}};
+const status=t=>{$('#status').textContent=t};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(v);return isFinite(n)&&n>0?n:0};
+const per100=e=>e.price/e.carbs*100;
+const today=()=>new Date().toLocaleDateString('en-CA');
+$('#date').value=today();
+
+function calc(){
+  const carbs=num($('#tot').value),price=num($('#price').value),o=$('#out');
+  if(!carbs||!price){o.innerHTML='<p class="hint">Enter the price to see the cost per 100 g of carbs.</p>';$('#saveBtn').disabled=true;return}
+  $('#saveBtn').disabled=false;
+  const p=price/carbs*100;
+  let h=`<div class="big">$${p.toFixed(2)}<small>per 100 g carbs</small></div><p class="sub">$${(price/carbs).toFixed(4)} per gram, ${carbs.toFixed(0)} g carbs in the package</p>`;
+  const g=S.entries.find(e=>e.id===S.gold);
+  if(g){const d=(p/per100(g)-1)*100;
+    h+=Math.abs(d)<.5?`<p class="cmp">About the same as ${esc(g.name)} ($${per100(g).toFixed(2)})</p>`
+      :`<p class="cmp ${d<0?'good':'bad'}">${Math.abs(d).toFixed(0)}% ${d<0?'cheaper':'pricier'} than ${esc(g.name)} ($${per100(g).toFixed(2)})</p>`}
+  const n=S.entries.length;
+  h+=n?`<p class="sub">Would rank #${S.entries.filter(e=>per100(e)<p).length+1} of ${n+1} on your leaderboard.</p>`
+      :'<p class="sub">Save it, then tap the star to make it your gold standard.</p>';
+  o.innerHTML=h;
+}
+['wt','c100'].forEach(id=>$('#'+id).addEventListener('input',()=>{
+  const w=num($('#wt').value),c=num($('#c100').value);
+  if(w&&c)$('#tot').value=(w*c/100).toFixed(1);calc()}));
+['tot','price'].forEach(id=>$('#'+id).addEventListener('input',calc));
+
+function render(){
+  const el=$('#board');
+  if(!S.entries.length){el.innerHTML='<li style="display:block"><p class="hint">Nothing saved yet. Look up your 5 lb Sour Patch bag, enter its Amazon price, save it, and tap the star to make it your gold standard.</p></li>';return}
+  el.innerHTML=[...S.entries].sort((a,b)=>per100(a)-per100(b)).map((e,i)=>{
+    const old=(Date.now()-new Date(e.date+'T12:00'))/864e5>90,gold=e.id===S.gold;
+    const d=new Date(e.date+'T12:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+    return `<li class="${old?'old':''}"><span class="rk">${i+1}</span>
+<div class="info"><b>${esc(e.name)}</b><span>${esc(e.store||'No store')}, ${d}${old?' (over 90 days old)':''}</span><span>${e.carbs.toFixed(0)} g carbs for $${e.price.toFixed(2)}</span></div>
+<div class="pr">$${per100(e).toFixed(2)}<small>/100 g</small></div>
+<div class="acts"><button data-act="gold" data-id="${e.id}" aria-pressed="${gold}" aria-label="${gold?'Remove gold standard':'Make gold standard'}">${gold?'★':'☆'}</button><button data-act="del" data-id="${e.id}" aria-label="Delete price">✕</button></div></li>`}).join('');
+}
+$('#board').addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.act==='gold')S.gold=S.gold===b.dataset.id?null:b.dataset.id;
+  else if(b.dataset.act==='del'){if(!confirm('Remove this price?'))return;
+    S.entries=S.entries.filter(e=>e.id!==b.dataset.id);if(S.gold===b.dataset.id)S.gold=null}
+  persist();render();calc();
+});
+$('#saveBtn').onclick=()=>{
+  S.entries.push({id:Date.now().toString(36),name:$('#name').value.trim()||'Unnamed',barcode,
+    carbs:num($('#tot').value),wt:num($('#wt').value),price:num($('#price').value),
+    store:$('#store').value.trim(),date:$('#date').value||today()});
+  persist();render();calc();status('Saved to the leaderboard.');
+};
+
+function fill(p,code){
+  barcode=code||p.code||'';
+  $('#name').value=[p.brands&&p.brands.split(',')[0],p.product_name].filter(Boolean).join(' ');
+  const w=num(p.product_quantity),c=num(p.nutriments&&p.nutriments.carbohydrates_100g);
+  $('#wt').value=w||'';$('#c100').value=c||'';$('#tot').value=w&&c?(w*c/100).toFixed(1):'';
+  const miss=[!w&&'package weight',!c&&'carbs per 100 g'].filter(Boolean);
+  status(miss.length?`Found it, but it's missing ${miss.join(' and ')}. Fill that in from the label.`:'Loaded. Enter the price.');
+  $('#results').innerHTML='';calc();
+  $('#entry').scrollIntoView({behavior:'smooth'});
+  $('#price').focus({preventScroll:true});
+}
+const F='code,product_name,brands,nutriments,product_quantity';
+async function lookup(code){
+  status('Looking up '+code+'…');
+  try{
+    const j=await (await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=${F}`)).json();
+    if(j.status===1&&j.product)fill(j.product,code);
+    else{barcode=code;status(`Barcode ${code} isn’t in Open Food Facts. Enter the label numbers below.`);$('#entry').scrollIntoView({behavior:'smooth'})}
+  }catch(e){status('Lookup failed. Check your connection, or enter the label numbers below.')}
+}
+$('#sf').onsubmit=async ev=>{
+  ev.preventDefault();const q=$('#q').value.trim();if(!q)return;
+  if(/^\d{8,14}$/.test(q))return lookup(q);
+  status('Searching…');$('#results').innerHTML='';
+  try{
+    const j=await (await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=12&fields=${F}`)).json();
+    hits=(j.products||[]).filter(p=>p.product_name);
+    if(!hits.length){status('No matches. Try fewer words, or enter the label numbers below.');return}
+    status('Tap a result to load it.');
+    $('#results').innerHTML=hits.map((p,i)=>`<button type="button" data-i="${i}">${esc([p.brands,p.product_name].filter(Boolean).join(' '))}</button>`).join('');
+  }catch(e){status('Search failed. Check your connection, or enter the label numbers below.')}
+};
+$('#results').addEventListener('click',ev=>{const b=ev.target.closest('button');if(b)fill(hits[+b.dataset.i])});
+
+let stream,timer,zx;
+const loadZX=()=>window.ZXing?Promise.resolve():new Promise((ok,no)=>{
+  const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+  s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+function closeScan(){
+  clearTimeout(timer);
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  if(zx){try{zx.reset()}catch(e){}zx=null}
+  $('#vid').srcObject=null;$('#scanner').hidden=true;
+}
+async function openScan(){
+  $('#scanner').hidden=false;const v=$('#vid');
+  try{
+    if('BarcodeDetector' in window){
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+      v.srcObject=stream;await v.play();
+      const d=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e']});
+      const tick=async()=>{if(!stream)return;
+        try{const b=await d.detect(v);if(b.length){const c=b[0].rawValue;closeScan();lookup(c);return}}catch(e){}
+        timer=setTimeout(tick,250)};
+      tick();
+    }else{
+      await loadZX();zx=new ZXing.BrowserMultiFormatReader();
+      zx.decodeFromConstraints({video:{facingMode:'environment'}},v,r=>{if(r){const c=r.getText();closeScan();lookup(c)}});
+    }
+  }catch(e){closeScan();status('Camera unavailable. Allow camera access, or use search.')}
+}
+$('#scanBtn').onclick=openScan;$('#cancelScan').onclick=closeScan;
+
+render();calc();
+</script>
+</body>
+</html>
